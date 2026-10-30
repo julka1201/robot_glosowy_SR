@@ -77,7 +77,7 @@ def filter_split(set_of_paths):
 
 split_dict["val"] = filter_split(validation)
 split_dict["test"] = filter_split(testing)
-split_dict["train"] = list(train)
+split_dict["train"] = sorted(train)
 
 save_path = this_file_loc + "/podzial_danych.json"
 
