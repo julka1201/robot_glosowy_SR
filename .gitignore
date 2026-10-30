@@ -218,3 +218,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+#baza danych z Google Speech Commands
+ml/data_prep/data/
