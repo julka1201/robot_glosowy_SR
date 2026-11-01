@@ -1,12 +1,11 @@
-import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
 class AudioNet(nn.Module):
-    def __init__(self, num_classes=10):
+    def __init__(self, num_classes=10): #<-! WAŻNE num_classes musi być równa liczbie komend !
         super(AudioNet, self).__init__()
 
-        # Pierwsza wartwa konwulacyjna. Przyjmuje spektrogram (1 kanał),
+        # Warstwy konwulacyjne. Pierwsza przyjmuje spektrogram (1 kanał),
         # stosuje filtr o rozmiarze 5x5, zwraca 6 map cech 
         self.conv1 = nn.Conv2d(1, 6, kernel_size=5)
         self.pool = nn.MaxPool2d(2, 2)      # <- Warstwa redukująca wymiary w oknie 2x2, krok 2
@@ -33,5 +32,3 @@ class AudioNet(nn.Module):
         x = self.fc3(x)
         
         return x
-
-audionet = AudioNet()
