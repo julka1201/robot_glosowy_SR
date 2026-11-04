@@ -2,7 +2,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 class AudioNet(nn.Module):
-    def __init__(self, num_classes=10): #<-! WAŻNE num_classes musi być równa liczbie komend !
+    def __init__(self, num_classes=7): #<-! WAŻNE num_classes musi być równa liczbie klas !
         super(AudioNet, self).__init__()
 
         # Warstwy konwulacyjne. Pierwsza przyjmuje spektrogram (1 kanał),
