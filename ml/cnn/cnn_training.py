@@ -1,10 +1,14 @@
 import torch
+import os
 import torch.optim as optim
 import torch.nn as nn
 from torch.utils.data import DataLoader
 from ml.cnn.cnn_model import AudioNet
+from ml.cnn.data_handler import DataHandler
 
-dataset = 'jeszcze nic :P' # placeholder
+train_loader = DataLoader(DataHandler("train"), batch_size=32, shuffle=True)
+val_loader   = DataLoader(DataHandler("val"),   batch_size=32)
+test_loader  = DataLoader(DataHandler("test"),  batch_size=32)
 
 # wybór urządzenia (najlepiej CUDA (GPU))
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -14,8 +18,6 @@ audionet = AudioNet().to(device)
 # kryterium i optymalizator
 criterion = nn.CrossEntropyLoss()
 optimizer = optim.AdamW(audionet.parameters(), lr=0.001, weight_decay=1e-4)
-
-train_loader = DataLoader(dataset, batch_size=32, shuffle=True)
 
 epochs = 10
 for epoch in range(epochs):

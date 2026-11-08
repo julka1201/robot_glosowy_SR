@@ -4,8 +4,17 @@ import numpy as np
 from torch.utils.data import Dataset #zbior danych ma mieć __len__ i __getitem__
 from scipy.io import wavfile
 import torch 
-import torchaudio
+import torchaudio.transforms as T
 SAMPLE_RATE = 16000
+N_MFCC = 13 #liczba współczynników liczonych dla każdej ramki, czyli liczba kolumn macierzy
+WIN_LENGTH = 512 #długość ramki w próbkach
+N_FFT = 512 #liczba próbek, z których robi się FFT (tu cała ramka więc też 512)
+HOP_LENGTH = 320 #krok, przesunięcie między kolejnymi ramkami w próbkach
+N_MELS = 40 #liczba filtrów mel, czyli liczba wierszy macierzy
+F_MIN = 20 #Poniżej nie ma nic z mowy, tylko szumy mikrofonu i stałe przesunięcie sygnału
+F_MAX = 4000 #do tego zakresu mieści się większość informacji, po której rozpoznajem się głoski, jest 40 filtrów, więc lepiej je zagęścić tam gdzie jest sens
+melkwargs_dict={"n_fft": N_FFT, "win_length": WIN_LENGTH, "hop_length": HOP_LENGTH, "n_mels": N_MELS, "f_min": F_MIN, "f_max": F_MAX, "center" : False, "mel_scale": "htk", "norm": None, "power":2.0}
+
 #STAŁA KOLEJNOŚĆ KLAS OD TEGO MOMENTU !!!!!!!
 commands_dict={"forward": 0, "backward": 1, "stop": 2, "left":3, "right":4, "others":5, "_silence_pieces_from_script_":6}
 class DataHandler (Dataset):
@@ -17,6 +26,7 @@ class DataHandler (Dataset):
         with open (json_path) as f:
             dane = json.load(f) #cały słownik
         self.list_of_files_under_set_key_in_dict=dane[self.set_type] #nazwy plików spod klucza bedacego nazwa zbioru
+        self.mfcc_transform=T.MFCC(SAMPLE_RATE, N_MFCC, log_mels = True, melkwargs=melkwargs_dict) #tworzy obiekt, który zna już wszystkie ustawienia, czyli ile ramek, jakie filtry, ile współczynników
     def __len__ (self):
         return len(self.list_of_files_under_set_key_in_dict)
 
@@ -43,6 +53,41 @@ class DataHandler (Dataset):
             command_label=commands_dict[command_name]
         else: 
             command_label=5
-        return samples_under_idx
+        tensor = torch.from_numpy(final_samples_under_idx) # robi z tablicy numpy (16000) tensor, bo tego wymaga MFCC
+        mfcc = self.mfcc_transform(tensor) # powstała macierz jest 49 x 13, bo w nagraniu jest 49 (nachodzących na siebie) ramek po 512 próbek każda i dla każdej takiej ramki jest 13 współczynników
+        mfcc = mfcc.transpose(0, 1) # (49, 13)
+        mfcc = mfcc.unsqueeze(0) # (1, 49, 13) bo tego wymaga nn.Conv2d, które oczekuje danych: (batch, kanały, wysokość, szerokość), kanał 1 bo macierz MFCC jest jak obraz czarno-biały, batch dokleja DataLoader
+        return mfcc, command_label
 
 
+#TESTY
+#jeśli wyjdzie dla wszystkich 49 wierszy to znaczy, że próbki zostały prawidłowo dopełnione do 16000
+#ds = DataHandler("train")
+#x, y = ds[0]
+#if __name__ == "__main__":
+#    ds = DataHandler("train")
+#    for i in range(len(ds)):
+#        x, y = ds[i]
+#        assert x.shape == (1, 49, 13) and torch.isfinite(x).all(), i
+#    print("wszystkie OK")
+#wszystkie OK 
+
+#ds = DataHandler("train")
+#x, y = ds[0]
+#if __name__ == "__main__":
+#    ds = DataHandler("test")
+#    for i in range(len(ds)):
+#        x, y = ds[i]
+#        assert x.shape == (1, 49, 13) and torch.isfinite(x).all(), i
+#    print("wszystkie OK")
+#wszystkie OK
+
+#ds = DataHandler("val")
+#x, y = ds[0]
+#if __name__ == "__main__":
+#    ds = DataHandler("train")
+#    for i in range(len(ds)):
+#        x, y = ds[i]
+#        assert x.shape == (1, 49, 13) and torch.isfinite(x).all(), i
+#    print("wszystkie OK")
+#wszystkie OK

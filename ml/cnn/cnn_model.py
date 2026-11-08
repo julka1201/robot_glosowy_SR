@@ -7,9 +7,9 @@ class AudioNet(nn.Module):
 
         # Warstwy konwulacyjne. Pierwsza przyjmuje spektrogram (1 kanał),
         # stosuje filtr o rozmiarze 5x5, zwraca 6 map cech 
-        self.conv1 = nn.Conv2d(1, 6, kernel_size=5)
+        self.conv1 = nn.Conv2d(1, 6, kernel_size=5, padding=2)
         self.pool = nn.MaxPool2d(2, 2)      # <- Warstwa redukująca wymiary w oknie 2x2, krok 2
-        self.conv2 = nn.Conv2d(6, 16, kernel_size=5)
+        self.conv2 = nn.Conv2d(6, 16, kernel_size=5, padding=2)
 
         # sprowadzenie mapy cech do stałego rozmiaru (5x5) niezależnie od długości nagrania
         self.adaptive_pool = nn.AdaptiveAvgPool2d((5, 5))
