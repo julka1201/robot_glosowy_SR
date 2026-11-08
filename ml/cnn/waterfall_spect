@@ -1,0 +1,103 @@
+import json
+import numpy as np
+import torch
+import os
+import matplotlib.pyplot as plt
+import torchaudio.transforms as T
+from scipy.io import wavfile
+from data_handler import SAMPLE_RATE, HOP_LENGTH, melkwargs_dict, commands_dict
+
+TOP_DB = 80 # rozpiętość w dB; podłoga = maksimum - TOP_DB
+ODSTEP = 1.0
+SKALA = 0.15
+NAZWY_KLAS = ["forward", "backward", "stop", "left", "right", "inne", "cisza"]
+ 
+ml_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+data_prep_dir = ml_dir + "/data_prep"
+data_dir = data_prep_dir + "/data"
+plots_dir = data_prep_dir + "/plots"
+json_path = data_prep_dir + "/podzial_danych.json"
+
+# dla każdej klasy pierwsze nagranie z listy "train"
+def pierwsze_nagrania():
+    with open(json_path) as f:
+        lista = json.load(f)["train"]
+    wynik = {}
+    for sciezka in lista:
+        wynik.setdefault(etykieta(sciezka), sciezka)
+    return wynik
+
+def etykieta(sciezka_wzgledna):
+    return commands_dict.get(sciezka_wzgledna.split("/")[0], 5)
+
+
+#DOPEŁNIENIE DO 16000 I RZUTOWANIE Z INT16 NA FLOAT32
+def dopelnij (list_of_smps):
+    if len(list_of_smps) < SAMPLE_RATE:
+        samples_after = np.pad(list_of_smps, (0, SAMPLE_RATE-len(list_of_smps)), mode='constant')
+    elif len(list_of_smps) > SAMPLE_RATE:
+        samples_after=list_of_smps[:SAMPLE_RATE]
+    else:
+        samples_after=list_of_smps
+    return samples_after
+
+def przeskaluj (smps_after):
+    final_samples=smps_after/32768
+    return final_samples
+
+def zwroc_tensor (fnl_smps):
+    return torch.from_numpy(fnl_smps)
+
+
+def wczytaj_nagranie (sciezka):
+    list_of_samples=wavfile.read(sciezka)[1].astype(np.float32)
+    próbki_po_dopelnieniu=dopelnij (list_of_samples)
+    próbki_po_przeskalowaniu=przeskaluj(próbki_po_dopelnieniu)
+    return zwroc_tensor(próbki_po_przeskalowaniu)
+
+mel_spect=T.MelSpectrogram(SAMPLE_RATE, **melkwargs_dict)
+mel_amp_to_db=T.AmplitudeToDB("power", top_db=TOP_DB) #max 80dB, podnosi do podłogi tylko te wartości, które były poniżej podłogi (80dB poniżej maksimum)
+
+def mel_spect_from_samples (tensor):
+    S_energia = mel_spect(tensor)
+    S_db = mel_amp_to_db(S_energia)
+    return S_db.numpy()
+
+
+#wykres
+#Oś X to filtr mel, wysokość linii to energia
+def rysuj_waterfall(S_db, tytul, plik):
+    S = S_db - (S_db.max() - TOP_DB)  # przesuwa wszystkie wartości o tę samą liczbę, tak żeby podłoga była na 0 skala 0..80
+    n_mels, n_ramek = S.shape #(40x49)
+    x = np.arange(n_mels)
+    fig, ax = plt.subplots(figsize=(8, 7))
+    fig.patch.set_facecolor("white")
+    ax.set_facecolor("white")
+    for k in range(n_ramek - 1, -1, -1):
+        baza = k * ODSTEP
+        y = S[:, k] * SKALA + baza
+        z = 2 * (n_ramek - k)
+        ax.fill_between(x, baza, y, color="white", zorder=z)# zasłania linie z tyłu
+        ax.plot(x, y, color="black", linewidth=0.8, zorder=z + 1)
+    kroki = list(range(0, n_ramek, 8))
+    ax.set_yticks([k * ODSTEP for k in kroki])
+    ax.set_yticklabels([f"{k * HOP_LENGTH / SAMPLE_RATE * 1000:.0f}" for k in kroki])
+    ax.set_ylim(-0.5, (n_ramek - 1) * ODSTEP + TOP_DB * SKALA + 1)
+    ax.set_xlim(0, n_mels - 1)
+    ax.set_xlabel(f"pasmo mel (0 = niskie tony, {n_mels - 1} = wysokie)")
+    ax.set_ylabel("czas [ms] (od dołu do góry)")
+    ax.set_title(tytul)
+    fig.tight_layout()
+    fig.savefig(plik, dpi=150)
+    plt.close(fig)
+
+if __name__ == "__main__":
+    os.makedirs(plots_dir, exist_ok=True)
+    pliki = pierwsze_nagrania()
+    for nr, nazwa in enumerate(NAZWY_KLAS):
+        sciezka_wzgl = pliki[nr]
+        waveform = wczytaj_nagranie(os.path.join(data_dir, sciezka_wzgl))
+        S_db = mel_spect_from_samples(waveform) #tablica (40, 49)
+        tytul = f"{nazwa}  ({sciezka_wzgl})"
+        rysuj_waterfall(S_db, tytul, os.path.join(plots_dir, f"waterfall_{nazwa}.png"))
+        print(f"{nazwa}: widmo {S_db.shape}, dB od {S_db.min():.1f} do {S_db.max():.1f}")

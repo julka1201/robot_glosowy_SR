@@ -30,8 +30,6 @@ class DataHandler (Dataset):
     def __len__ (self):
         return len(self.list_of_files_under_set_key_in_dict)
 
-    #na razie podaje probki jednego nagrania, nieobrobione w zaden sposob poki co
-    #DOCELOWO: wczytanie wav, dopelnienie do 16000, MFCC, zamiana na tensor, etykieta z nazwy folderu, return (mfcc, label).
     def __getitem__ (self, idx): #idx podaje DataLoader, ta metoda ma zwrócić tabelę MFCC 49x13 dla pliku o indeksie idx pod kluczem w słowniku, dla którego jest wywoływana cała klasa oraz etykietę tej klasy
         path_of_idx_file=self.data_prep_dir+"/data/"+self.list_of_files_under_set_key_in_dict[idx] #bo json ma w nazwach plików lokalizację względną np right/naaaazwaaa.wav
         samples_under_idx=wavfile.read(path_of_idx_file)[1] #zwraca tablice numpy, ktora jest stałej długości, nie można jej rozszerzyc jak zwykłej listy
@@ -90,4 +88,3 @@ class DataHandler (Dataset):
 #        x, y = ds[i]
 #        assert x.shape == (1, 49, 13) and torch.isfinite(x).all(), i
 #    print("wszystkie OK")
-#wszystkie OK
