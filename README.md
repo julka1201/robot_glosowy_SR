@@ -1,1 +1,1 @@
-# robot_g-osowy_SR
+# robot_glosowy_SR
