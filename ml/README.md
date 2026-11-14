@@ -21,4 +21,10 @@ Krótsze nagrania są dopełniane zerami na końcu do 16000 próbek.
 
 Etykiety klas (stała kolejność): 0 forward, 1 backward, 2 stop, 3 left, 4 right, 5 others, 6 silence
 
+# Szkolenie i testowanie modelu
+
+Aby przeszkolić i przetestować model należy znaleźć się w robot_glosowy_SR/ml/ i wywołać następujące polecenie:
+
+python3 data_prep/dataset_split.py && python3 cnn/cnn_training.py && python3 cnn/cnn_test.py
+
 Wersje bibliotek: torch 2.15.0, torchaudio 2.11.1.
