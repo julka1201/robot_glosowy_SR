@@ -44,11 +44,16 @@ files_for_one_command_in_train=len(train)//len(target_commands)
 ignore_in_searching_for_others={"validation_list.txt", "testing_list.txt", "README.md", "LICENSE", "_background_noise_", ".DS_Store", "_silence_pieces_from_script_"}
 list_of_others=sorted(set(os.listdir(this_file_loc+data_path))-set(target_commands)-ignore_in_searching_for_others) #sorted bo seed
 #print(list_of_others)
-random_other_folders=random.sample(list_of_others, k=13)
-for i in random_other_folders:
+#random_other_folders=random.sample(list_of_others, k=13)
+
+#!!! WAŻNA ZMIANA !!! 
+# zamiast losować 13 katalogów losuję mniej próbek (bo tylko 80 zamiast 181) ale ze WSZYSTKICH katalogów.
+# ma to na celu zwiększyć różnorodność fonemów i poprawić dokładność klasy others
+#!!! ------------ !!!
+for i in list_of_others:
     real_folder_path=this_file_loc+data_path+"/"+i
     list_of_names_of_files_in=[j for j in sorted(os.listdir(real_folder_path)) if (i+"/"+j) not in validation and (i+"/"+j) not in testing] #nazwy plików z tego folderu, których nie ma w val ani w test (najpierw filtrowanie potem losowanie żeby zostało pełne 181)
-    list_of_random_files_in = random.sample(list_of_names_of_files_in, k=min(181, len(list_of_names_of_files_in))) #randomowy wybór plików z tej klasy, najlepiej 181 ale zabezpieczam na wypadek jakby klasa nie miała tylu plików
+    list_of_random_files_in = random.sample(list_of_names_of_files_in, k=min(80, len(list_of_names_of_files_in))) #randomowy wybór plików z tej klasy, najlepiej 181 ale zabezpieczam na wypadek jakby klasa nie miała tylu plików
     for j in list_of_random_files_in:
         train.add(i+"/"+j)
     del (list_of_names_of_files_in)

@@ -13,7 +13,7 @@ audionet = AudioNet().to(device)
 criterion = nn.CrossEntropyLoss()
 
 # załadowanie z pliku najlepeszej konfiguracji modelu (uzyskanej wcześniej poprzez cnn_training)
-audionet.load_state_dict(torch.load("./best_results.pt", map_location=device, weights_only=True))
+audionet.load_state_dict(torch.load("cnn/best_results.pt", map_location=device, weights_only=True))
 
 # przejście w tryb ewaluacji
 audionet.eval()

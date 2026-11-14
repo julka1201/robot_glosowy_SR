@@ -83,7 +83,7 @@ for epoch in range(epochs):
     
     if val_epoch_loss < best_val_loss:
         best_val_loss = val_epoch_loss
-        torch.save(audionet.state_dict(), "./best_results.pt")
+        torch.save(audionet.state_dict(), "cnn/best_results.pt")
         print("! Nadpisano best_results !")
 
 print('Finished Training')
