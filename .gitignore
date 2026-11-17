@@ -221,3 +221,6 @@ __marimo__/
 
 #baza danych z Google Speech Commands
 ml/data_prep/data/
+
+#testowy sinus
+\ml\data_prep\nagranie_z_testowego_sinusa.wav
