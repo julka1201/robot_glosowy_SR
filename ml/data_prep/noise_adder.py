@@ -50,7 +50,7 @@ def add_noise(signal_int16:np.int16, noise_pool:list, snr_db):
 
     # wybieramy losowy szum i losowy początek szumu. tworzymy noise_chunk
     noise = random.choice(noise_pool)
-    start = random.randint([0, len(noise) - SAMPLE_RATE])
+    start = random.randint(0, len(noise) - SAMPLE_RATE)
     noise_chunk = noise[start : start + SAMPLE_RATE]
 
     # obliczamy rms dla sygnału i szumu
@@ -64,5 +64,35 @@ def add_noise(signal_int16:np.int16, noise_pool:list, snr_db):
     noisy = ((np.clip(signal_float32 + scale * noise_chunk, -1.0, 1.0)) * 32767).astype(np.int16)
     return noisy
 
+# pętla zaszumiająca
+for set_type in ["train", "val", "test"]:
+    new_noisy_files = []
 
-# do dokończenia (faktyczna pętla zaszumiająca i nadpisująca podzial_danych.json) 
+    for rel_path in split_data[set_type]:
+        # pomijamy ciszę i już wcześniej zaszumione pliki
+        if (os.path.dirname(rel_path) == "_silence_pieces_from_script_"): continue
+        if (os.path.basename(rel_path).startswith("noisy_")): continue
+
+        signal_path = this_file_loc + "/data/" + rel_path
+        signal = wavfile.read(signal_path)[1]
+
+        snr = random.choice(SNR_LEVELS)
+        noisy_signal = add_noise(signal, noise_pools[set_type], snr)
+
+        # tworzymy ścieżki dla nowych zaszumionych plików
+        folder, filename = os.path.split(rel_path)
+        new_rel_path = f"{folder}/noisy_{snr}dB_{filename}"
+        new_full_path = this_file_loc + "/data/" + new_rel_path
+        
+        wavfile.write(new_full_path, SAMPLE_RATE, noisy_signal)
+
+        new_noisy_files.append(new_rel_path)
+
+    split_data[set_type].extend(new_noisy_files)
+
+# nadpisujemy plik podzial_danych.json
+save_path = this_file_loc + "/podzial_danych.json"
+with open(save_path, "w") as f:
+    json.dump(split_data, f, indent=4)
+
+print(f"Liczebność: Train: {len(split_data["train"])}; Val: {len(split_data["val"])}; Test: {len(split_data["test"])}")
