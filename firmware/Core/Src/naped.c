@@ -1,0 +1,76 @@
+/*
+ * naped.c
+ *
+ *  Created on: Nov 29, 2026
+ *      Author: julka
+ */
+#include "naped.h"
+#include "main.h"
+extern TIM_HandleTypeDef htim1;
+typedef enum { FORWARD, BACKWARD} direction_t;
+#define PREDKOSC_MAX 100
+void naped_start (void) {
+	HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_3);
+	HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_4);
+	stop();
+}
+
+static void silnik_A(direction_t kierunek, uint8_t velocity){
+	if (kierunek == FORWARD){
+		HAL_GPIO_WritePin(IN1_GPIO_Port, IN1_Pin, GPIO_PIN_SET);
+		HAL_GPIO_WritePin(IN2_GPIO_Port, IN2_Pin, GPIO_PIN_RESET);
+	}
+	if (kierunek == BACKWARD){
+		HAL_GPIO_WritePin(IN1_GPIO_Port, IN1_Pin, GPIO_PIN_RESET);
+		HAL_GPIO_WritePin(IN2_GPIO_Port, IN2_Pin, GPIO_PIN_SET);
+	}
+	if (velocity >PREDKOSC_MAX){
+		velocity=PREDKOSC_MAX;
+	}
+	uint16_t CCR_value = 50 * velocity; //ARR=4999
+	__HAL_TIM_SET_COMPARE (&htim1, TIM_CHANNEL_3, CCR_value);
+}
+static void silnik_B(direction_t kierunek, uint8_t velocity){
+	if (kierunek == FORWARD){
+		HAL_GPIO_WritePin(IN3_GPIO_Port, IN3_Pin, GPIO_PIN_SET);
+		HAL_GPIO_WritePin(IN4_GPIO_Port, IN4_Pin, GPIO_PIN_RESET);
+	}
+	if (kierunek == BACKWARD){
+		HAL_GPIO_WritePin(IN3_GPIO_Port, IN3_Pin, GPIO_PIN_RESET);
+		HAL_GPIO_WritePin(IN4_GPIO_Port, IN4_Pin, GPIO_PIN_SET);
+	}
+	if (velocity >PREDKOSC_MAX){
+		velocity=PREDKOSC_MAX;
+	}
+	uint16_t CCR_value = 50 * velocity;
+	__HAL_TIM_SET_COMPARE (&htim1, TIM_CHANNEL_4, CCR_value);
+}
+void forward (uint8_t wsp_wypelnienia){
+	silnik_A (FORWARD, wsp_wypelnienia);
+	silnik_B (FORWARD, wsp_wypelnienia);
+}
+void backward (uint8_t wsp_wypelnienia){
+	silnik_A (BACKWARD, wsp_wypelnienia);
+	silnik_B (BACKWARD, wsp_wypelnienia);
+}
+void left (uint8_t wsp_wypelnienia){
+	silnik_A (BACKWARD, wsp_wypelnienia);
+	silnik_B (FORWARD, wsp_wypelnienia);
+}
+void right (uint8_t wsp_wypelnienia){
+	silnik_A (FORWARD, wsp_wypelnienia);
+	silnik_B (BACKWARD, wsp_wypelnienia);
+}
+void stop(void){ //silniki toczą się swobodnie, bez hamowania
+	__HAL_TIM_SET_COMPARE (&htim1, TIM_CHANNEL_3, 0);
+	__HAL_TIM_SET_COMPARE (&htim1, TIM_CHANNEL_4, 0);
+}
+void brake (void){ //zatrzymanie kół
+	uint16_t CCR_value = 50 * PREDKOSC_MAX; //szybciej wyhamuje
+	__HAL_TIM_SET_COMPARE (&htim1, TIM_CHANNEL_3, CCR_value);
+	__HAL_TIM_SET_COMPARE (&htim1, TIM_CHANNEL_4, CCR_value);
+	HAL_GPIO_WritePin(IN1_GPIO_Port, IN1_Pin, GPIO_PIN_SET);
+	HAL_GPIO_WritePin(IN2_GPIO_Port, IN2_Pin, GPIO_PIN_SET);
+	HAL_GPIO_WritePin(IN3_GPIO_Port, IN3_Pin, GPIO_PIN_SET);
+	HAL_GPIO_WritePin(IN4_GPIO_Port, IN4_Pin, GPIO_PIN_SET);
+}
