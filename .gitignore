@@ -225,3 +225,6 @@ ml/data_prep/data/
 #testowe sinusy
 ml/data_prep/nagranie_z_testowego_sinusa.wav
 ml/data_prep/nagranie_z_testowego_sinusa_loop.wav
+#pliki z kompilacji CubeIDE
+Debug/
+Release/

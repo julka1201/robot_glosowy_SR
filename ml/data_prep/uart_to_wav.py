@@ -56,6 +56,14 @@ bajty_na_wav(surowe_bajty, "nagranie_z_testowego_sinusa.wav")
 #UWAGA!!!
 #-DO TESTU MIKROFONU: czas=1s by porównać z MFCC
 #-DO NAGRANIA SZUMU JAZDY: czas=60s (??? do ustalenia zeby train, val i test dostaly pociete fragmenty jednosekundowe - proporcja 80/10/10)
+
+
+
+#!!!!! PRZYKŁAD URUCHOMIENIA SKRYPTU !!!!!
+#python uart_to_wav.py 1 pierwsze_nagranie
+
+
+
 parser = argparse.ArgumentParser(description="W terminalu należało będzie podać liczbę sekund nagrania i nazwę pliku docelowego .wav, by nie trzeba było tych parametrów za każdym razem zmieniać w kodzie.")
 #liczba sekund
 parser.add_argument("t", type=float)
@@ -84,7 +92,7 @@ with serial.Serial(wykryty_port_STM, baund_rate, timeout=timeout) as port:
 if len(odczytana_lista_bajtow)!=oczekiwana_liczba_bajtow:
     sys.exit(f"Odebrano tylko {len(odczytana_lista_bajtow)} z {oczekiwana_liczba_bajtow}. Nagranie nie zostało zapisane.")
 bajty_na_wav(odczytana_lista_bajtow, args.nazwa_pliku)
-
+print(f"Poprawny odczyt! Do pliku {args.nazwa_pliku} zapisano {len(odczytana_lista_bajtow)} bajtów!")
 
 """
 #TEST NA loop://
