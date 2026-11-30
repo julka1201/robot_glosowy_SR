@@ -218,10 +218,17 @@ $$t_{max} = \frac{2\cdot 4\ \mathrm{m}}{343\ \mathrm{m/s}} = 23{,}3\ \mathrm{ms}
 
 Przy 1 µs na tick odpowiada to 23 324 tickom. Aby licznik nie zawinął się więcej niż raz w trakcie pomiaru, okres licznika musi być dłuższy od $t_{max}$, czyli $\mathrm{ARR}+1 \ge 23\,324$. Przyjęto $\mathrm{ARR}=65\,535$ (maksimum zakresu 16-bitowego), co daje okres przepełnienia $65\,536\cdot 1\ \mu\mathrm{s} = 65{,}5\ \mathrm{ms}$. 
 Impuls echa jest krótszy niż okres licznika, więc między zboczami licznik zawija się co najwyżej raz.
+
 Przeliczenie czasu na odległość:
 
-$$d = \frac{c\cdot t}{2} \;\Rightarrow\; d[\mathrm{cm}] = \frac{t[\mu\mathrm{s}]}{58{,}3}$$
+$$d = \frac{c\cdot t}{2}$$
+Prędkość dźwięku w powietrzu przeliczona na cm/µs:
 
+$$c = 343{,}2\ \frac{\mathrm{m}}{\mathrm{s}} = 34\,320\ \frac{\mathrm{cm}}{\mathrm{s}} = 34\,320\cdot 10^{-6}\ \frac{\mathrm{cm}}{\mu\mathrm{s}} = 0{,}03432\ \frac{\mathrm{cm}}{\mu\mathrm{s}}$$
+
+Po podstawieniu (dzielenie przez 2 uwzględnia drogę do przeszkody i z powrotem):
+
+$$d[\mathrm{cm}] = \frac{0{,}03432}{2}\cdot t[\mu\mathrm{s}] = 0{,}01716\cdot t[\mu\mathrm{s}]$$
 Rozdzielczość pomiaru: 1 µs odpowiada $0{,}5\cdot 343\cdot 10^{-6}\ \mathrm{m} \approx 0{,}17$ mm.
 
 ## 9. Zestawienie ustawień CubeMX wynikających z obliczeń

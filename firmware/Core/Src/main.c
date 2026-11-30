@@ -22,7 +22,8 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "naped.h"
+#include "czujnik.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -33,6 +34,7 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 #define BUFOR_DMA 8000
+#define PREDKOSC 50 //WYZNACZYC NAJLEPSZA EKSPERYMENTALNIE
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -74,6 +76,7 @@ int16_t tablica_probek_DMA [BUFOR_DMA]; //tablica 2 bajtowych próbek
 /*ponizsze flagi bedzie zmienial callbak z DMA*/
 volatile uint8_t zapelniona_pierwsza_polowa=0;
 volatile uint8_t zapelniona_calosc_bufora=0;
+volatile uint16_t odleglosc=0;
 void HAL_DFSDM_FilterRegConvHalfCpltCallback(DFSDM_Filter_HandleTypeDef *hdfsdm_filter){
 	zapelniona_pierwsza_polowa=1;
 }
@@ -89,7 +92,6 @@ void HAL_DFSDM_FilterRegConvCpltCallback(DFSDM_Filter_HandleTypeDef *hdfsdm_filt
 int main(void)
 {
   /* USER CODE BEGIN 1 */
-
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -116,16 +118,29 @@ int main(void)
   MX_TIM2_Init();
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
+  naped_start();
+  czujnik_start();
   HAL_StatusTypeDef status=HAL_DFSDM_FilterRegularMsbStart_DMA(&hdfsdm1_filter0, tablica_probek_DMA, BUFOR_DMA);
  if (status!=HAL_OK){
 	 Error_Handler();
  }
+ uint32_t od_odpalenia_trig_przed_startem = HAL_GetTick(); //1 tik domyslnie 1ms
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
+
   while (1)
   {
+	  uint32_t teraz_od_odpalenia_trig = HAL_GetTick();
+	  if (teraz_od_odpalenia_trig - od_odpalenia_trig_przed_startem >60){ //Impuls Trigger ma być wysyłany co 60ms
+		  czujnik_trig ();
+		  od_odpalenia_trig_przed_startem=teraz_od_odpalenia_trig;
+	  }
+	  if (odczytaj_stan_echo() ==1){
+		  odleglosc=oblicz_odleglosc ();
+	  }
+
 	  if (zapelniona_pierwsza_polowa==1){
 		  zapelniona_pierwsza_polowa=0;
 		  HAL_UART_Transmit_DMA(&huart2, (uint8_t*) tablica_probek_DMA, (BUFOR_DMA/2)*2); //size jest w bajtach

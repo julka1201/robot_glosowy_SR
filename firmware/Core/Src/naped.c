@@ -10,8 +10,14 @@ extern TIM_HandleTypeDef htim1;
 typedef enum { FORWARD, BACKWARD} direction_t;
 #define PREDKOSC_MAX 100
 void naped_start (void) {
-	HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_3);
-	HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_4);
+	HAL_StatusTypeDef status_ENA = HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_3);
+	if (status_ENA!=HAL_OK){
+		Error_Handler();
+	}
+	HAL_StatusTypeDef status_ENB = HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_4);
+	if (status_ENB!=HAL_OK){
+		Error_Handler();
+	}
 	stop();
 }
 
