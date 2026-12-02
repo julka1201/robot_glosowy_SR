@@ -22,8 +22,11 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include <string.h>
 #include "naped.h"
 #include "czujnik.h"
+#include "arm_math.h"
+#include "mfcc_tables.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -33,7 +36,10 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define BUFOR_DMA 8000
+#define BUFOR_DMA 6400
+#define POLOWA_DMA (BUFOR_DMA / 2)                  // 3200 próbek
+#define MFCC_OVERLAP (MFCC_FFT_LEN - MFCC_HOP_LEN)  // 192 próbki zakładki
+#define NOWE_RAMKI (POLOWA_DMA / MFCC_HOP_LEN)      // 10 nowych ramek na połowę DMA
 #define PREDKOSC 50 //WYZNACZYC NAJLEPSZA EKSPERYMENTALNIE
 /* USER CODE END PD */
 
@@ -66,11 +72,51 @@ static void MX_TIM1_Init(void);
 static void MX_TIM2_Init(void);
 static void MX_USART2_UART_Init(void);
 /* USER CODE BEGIN PFP */
-
+void my_mfcc_f32(const arm_mfcc_instance_f32 * S, float32_t *pSrc, float32_t *pDst, float32_t *pTmp);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+arm_mfcc_instance_f32 mfcc_inst;
+
+// Bufor roboczy: 192 próbki z poprzedniej połówki + 3200 nowych = 3392 próbki
+int16_t bufor_ciagly[MFCC_OVERLAP + POLOWA_DMA];
+
+// Bufory pomocnicze dla pojedynczej ramki
+float32_t mfcc_frame[MFCC_FFT_LEN];
+float32_t mfcc_tmp[MFCC_FFT_LEN + 2];
+
+// Docelowa macierz wejściowa (49x13) dla modelu AudioNet
+float32_t mfcc_matrix[MFCC_NUM_FRAMES][MFCC_NB_DCT_OUTPUTS];
+
+void przetworz_polowe_bufora(int16_t *nowe_probki)
+{
+    // 1. Doklej nowe 3200 próbek za 192 próbkami zakładki
+    memcpy(&bufor_ciagly[MFCC_OVERLAP], nowe_probki, POLOWA_DMA * sizeof(int16_t));
+
+    // 2. Przesuń stare ramki w macierzy MFCC w górę o 10 wierszy
+    memmove(
+        &mfcc_matrix[0][0],
+        &mfcc_matrix[NOWE_RAMKI][0],
+        (MFCC_NUM_FRAMES - NOWE_RAMKI) * MFCC_NB_DCT_OUTPUTS * sizeof(float32_t)
+    );
+
+    // 3. Policz 10 nowych ramek i wpisz je na sam dół macierzy (wiersze 39..48)
+    for (uint32_t i = 0; i < NOWE_RAMKI; i++)
+    {
+        uint32_t offset = i * MFCC_HOP_LEN;
+
+        // Konwersja int16_t -> float32_t w zakresie [-1.0, 1.0] (odpowiednik / 32768.0f)
+        arm_q15_to_float(&bufor_ciagly[offset], mfcc_frame, MFCC_FFT_LEN);
+
+        // Obliczenie MFCC bezpośrednio do odpowiedniego wiersza macierzy
+        my_mfcc_f32(&mfcc_inst, mfcc_frame, mfcc_matrix[MFCC_NUM_FRAMES - NOWE_RAMKI + i], mfcc_tmp);
+    }
+
+    // 4. Zachowaj ostatnie 192 próbki jako zakładkę dla kolejnej połówki DMA
+    memcpy(&bufor_ciagly[0], &bufor_ciagly[POLOWA_DMA], MFCC_OVERLAP * sizeof(int16_t));
+}
+
 int16_t tablica_probek_DMA [BUFOR_DMA]; //tablica 2 bajtowych próbek
 
 /*ponizsze flagi bedzie zmienial callbak z DMA*/
@@ -120,6 +166,19 @@ int main(void)
   /* USER CODE BEGIN 2 */
   naped_start();
   czujnik_start();
+
+  arm_mfcc_init_f32(
+    &mfcc_inst,
+    MFCC_FFT_LEN,
+    MFCC_NB_MEL_FILTERS,
+    MFCC_NB_DCT_OUTPUTS,
+    mfcc_dct_coefs,
+    mfcc_filter_pos,
+    mfcc_filter_lengths,
+    mfcc_filter_coefs,
+    mfcc_window_coefs
+  );
+
   HAL_StatusTypeDef status=HAL_DFSDM_FilterRegularMsbStart_DMA(&hdfsdm1_filter0, tablica_probek_DMA, BUFOR_DMA);
  if (status!=HAL_OK){
 	 Error_Handler();
@@ -141,14 +200,16 @@ int main(void)
 		  odleglosc=oblicz_odleglosc ();
 	  }
 
-	  if (zapelniona_pierwsza_polowa==1){
-		  zapelniona_pierwsza_polowa=0;
-		  HAL_UART_Transmit_DMA(&huart2, (uint8_t*) tablica_probek_DMA, (BUFOR_DMA/2)*2); //size jest w bajtach
-	  }
-	  if (zapelniona_calosc_bufora==1){
-		  zapelniona_calosc_bufora=0;
-		  HAL_UART_Transmit_DMA(&huart2, (uint8_t*) &tablica_probek_DMA[BUFOR_DMA/2], (BUFOR_DMA/2)*2);
-	  }
+    if (zapelniona_pierwsza_polowa == 1) {
+        zapelniona_pierwsza_polowa = 0;
+        przetworz_polowe_bufora(&tablica_probek_DMA[0]);
+        // Tutaj mfcc_matrix[49][13] jest zaktualizowana i gotowa dla sieci
+    }
+    if (zapelniona_calosc_bufora == 1) {
+        zapelniona_calosc_bufora = 0;
+        przetworz_polowe_bufora(&tablica_probek_DMA[POLOWA_DMA]);
+        // Tutaj mfcc_matrix[49][13] jest zaktualizowana i gotowa dla sieci
+    }
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
