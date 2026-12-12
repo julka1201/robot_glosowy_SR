@@ -60,7 +60,8 @@ UART_HandleTypeDef huart2;
 DMA_HandleTypeDef hdma_usart2_tx;
 
 /* USER CODE BEGIN PV */
-
+volatile uint8_t test_cmd = 0;      // 0:stop, 1:przód, 2:tył, 3:lewo, 4:prawo, 5:brake
+volatile uint8_t test_speed = 80;   // 0..100
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -73,6 +74,8 @@ static void MX_TIM2_Init(void);
 static void MX_USART2_UART_Init(void);
 /* USER CODE BEGIN PFP */
 void my_mfcc_f32(const arm_mfcc_instance_f32 * S, float32_t *pSrc, float32_t *pDst, float32_t *pTmp);
+void turn_left(void);
+void turn_right(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -188,7 +191,11 @@ int main(void)
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-
+ turn_left();
+ forward(90);
+ HAL_Delay(1000);
+ stop();
+ turn_right();
   while (1)
   {
 	  uint32_t teraz_od_odpalenia_trig = HAL_GetTick();
