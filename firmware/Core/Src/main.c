@@ -19,6 +19,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "app_x-cube-ai.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
@@ -27,6 +28,7 @@
 #include "czujnik.h"
 #include "arm_math.h"
 #include "mfcc_tables.h"
+#include "network.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -37,10 +39,11 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 #define BUFOR_DMA 6400
-#define POLOWA_DMA (BUFOR_DMA / 2)                  // 3200 próbek
-#define MFCC_OVERLAP (MFCC_FFT_LEN - MFCC_HOP_LEN)  // 192 próbki zakładki
-#define NOWE_RAMKI (POLOWA_DMA / MFCC_HOP_LEN)      // 10 nowych ramek na połowę DMA
+#define POLOWA_DMA (BUFOR_DMA / 2)                  // 3200 próbek, przy 16 kHz to 200 ms
+#define MFCC_OVERLAP (MFCC_FFT_LEN - MFCC_HOP_LEN)  // 192 próbki zakładki, a nowa ramka zaczyna się co MFCC_HOP_LEN = 320 próbek (krok)
+#define NOWE_RAMKI (POLOWA_DMA / MFCC_HOP_LEN)      // 10 nowych ramek na połowę DMA (bo w 3200 próbkach mieści się ich 3200 / MFCC_HOP_LEN = 10)
 #define PREDKOSC 50 //WYZNACZYC NAJLEPSZA EKSPERYMENTALNIE
+#define JEDEN_PRZEZ_PIERWIASTEK_Z_2 0.70710678f
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -49,6 +52,8 @@
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
+CRC_HandleTypeDef hcrc;
+
 DFSDM_Filter_HandleTypeDef hdfsdm1_filter0;
 DFSDM_Channel_HandleTypeDef hdfsdm1_channel2;
 DMA_HandleTypeDef hdma_dfsdm1_flt0;
@@ -72,6 +77,7 @@ static void MX_DFSDM1_Init(void);
 static void MX_TIM1_Init(void);
 static void MX_TIM2_Init(void);
 static void MX_USART2_UART_Init(void);
+static void MX_CRC_Init(void);
 /* USER CODE BEGIN PFP */
 void my_mfcc_f32(const arm_mfcc_instance_f32 * S, float32_t *pSrc, float32_t *pDst, float32_t *pTmp);
 void turn_left(void);
@@ -92,12 +98,16 @@ float32_t mfcc_tmp[MFCC_FFT_LEN + 2];
 // Docelowa macierz wejściowa (49x13) dla modelu AudioNet
 float32_t mfcc_matrix[MFCC_NUM_FRAMES][MFCC_NB_DCT_OUTPUTS];
 
+//7 elementowa tablica na wyniki sieci
+float32_t network_output[AI_NETWORK_OUT_1_SIZE];
+
 void przetworz_polowe_bufora(int16_t *nowe_probki)
 {
     // 1. Doklej nowe 3200 próbek za 192 próbkami zakładki
     memcpy(&bufor_ciagly[MFCC_OVERLAP], nowe_probki, POLOWA_DMA * sizeof(int16_t));
 
-    // 2. Przesuń stare ramki w macierzy MFCC w górę o 10 wierszy
+    // 2. Przesuń stare ramki w macierzy MFCC w górę o 10 wierszy (wiersze 10…48 w górę na miejsce 0…38 i dawne wiersze 0…9 znikają)
+    //memmove nie memcpy, bo źródło i cel się nakładają
     memmove(
         &mfcc_matrix[0][0],
         &mfcc_matrix[NOWE_RAMKI][0],
@@ -114,6 +124,12 @@ void przetworz_polowe_bufora(int16_t *nowe_probki)
 
         // Obliczenie MFCC bezpośrednio do odpowiedniego wiersza macierzy
         my_mfcc_f32(&mfcc_inst, mfcc_frame, mfcc_matrix[MFCC_NUM_FRAMES - NOWE_RAMKI + i], mfcc_tmp);
+        /*UWAGA
+         * generate_mfcc_tables.py ma w DCT 0,2236 dla wszystkich wierszy, także dla zerowego, czyli cos(0)=1. Torchaudio dawało wierszowi zerowemu
+         * współczynnik zmniejszony do √(1/40) = 0,1581, a innym √(2/40) = 0,2236.
+         * Aby macierz zgadzała się z treningiem, trzeba domnożyć c0 każdej nowej ramki przez 1/√2 = 0,7071 (bo 0,2236 × 0,7071 = 0,1581).
+         */
+        mfcc_matrix[MFCC_NUM_FRAMES - NOWE_RAMKI + i][0]*=JEDEN_PRZEZ_PIERWIASTEK_Z_2;
     }
 
     // 4. Zachowaj ostatnie 192 próbki jako zakładkę dla kolejnej połówki DMA
@@ -126,6 +142,11 @@ int16_t tablica_probek_DMA [BUFOR_DMA]; //tablica 2 bajtowych próbek
 volatile uint8_t zapelniona_pierwsza_polowa=0;
 volatile uint8_t zapelniona_calosc_bufora=0;
 volatile uint16_t odleglosc=0;
+volatile uint32_t czas_przed_przetwarzaniem=0;
+volatile uint32_t czas_po_policzeniu_mfcc_z_polowy_bufora=0;
+volatile uint32_t czas_na_policzenie_mfcc_z_polowy_bufora=0;
+volatile uint32_t czas_po_uruchomieniu_sieci=0;
+volatile uint32_t czas_na_uruchomienie_sieci=0;
 void HAL_DFSDM_FilterRegConvHalfCpltCallback(DFSDM_Filter_HandleTypeDef *hdfsdm_filter){
 	zapelniona_pierwsza_polowa=1;
 }
@@ -166,6 +187,8 @@ int main(void)
   MX_TIM1_Init();
   MX_TIM2_Init();
   MX_USART2_UART_Init();
+  MX_CRC_Init();
+  MX_X_CUBE_AI_Init();
   /* USER CODE BEGIN 2 */
   naped_start();
   czujnik_start();
@@ -191,11 +214,11 @@ int main(void)
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
- turn_left();
+ /*turn_left();
  forward(90);
  HAL_Delay(1000);
  stop();
- turn_right();
+ turn_right();*/
   while (1)
   {
 	  uint32_t teraz_od_odpalenia_trig = HAL_GetTick();
@@ -209,16 +232,24 @@ int main(void)
 
     if (zapelniona_pierwsza_polowa == 1) {
         zapelniona_pierwsza_polowa = 0;
+        czas_przed_przetwarzaniem=HAL_GetTick();
         przetworz_polowe_bufora(&tablica_probek_DMA[0]);
+        czas_po_policzeniu_mfcc_z_polowy_bufora=HAL_GetTick();
+        czas_na_policzenie_mfcc_z_polowy_bufora=czas_po_policzeniu_mfcc_z_polowy_bufora-czas_przed_przetwarzaniem;
         // Tutaj mfcc_matrix[49][13] jest zaktualizowana i gotowa dla sieci
+        z_macierzy_mfcc_na_wynik(&mfcc_matrix[0][0], network_output);
+        czas_po_uruchomieniu_sieci=HAL_GetTick();
+        czas_na_uruchomienie_sieci=czas_po_uruchomieniu_sieci-czas_po_policzeniu_mfcc_z_polowy_bufora;
     }
     if (zapelniona_calosc_bufora == 1) {
         zapelniona_calosc_bufora = 0;
         przetworz_polowe_bufora(&tablica_probek_DMA[POLOWA_DMA]);
         // Tutaj mfcc_matrix[49][13] jest zaktualizowana i gotowa dla sieci
+        z_macierzy_mfcc_na_wynik(&mfcc_matrix[0][0], network_output);
     }
     /* USER CODE END WHILE */
 
+  MX_X_CUBE_AI_Process();
     /* USER CODE BEGIN 3 */
   }
   /* USER CODE END 3 */
@@ -278,6 +309,37 @@ void SystemClock_Config(void)
   {
     Error_Handler();
   }
+}
+
+/**
+  * @brief CRC Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_CRC_Init(void)
+{
+
+  /* USER CODE BEGIN CRC_Init 0 */
+
+  /* USER CODE END CRC_Init 0 */
+
+  /* USER CODE BEGIN CRC_Init 1 */
+
+  /* USER CODE END CRC_Init 1 */
+  hcrc.Instance = CRC;
+  hcrc.Init.DefaultPolynomialUse = DEFAULT_POLYNOMIAL_ENABLE;
+  hcrc.Init.DefaultInitValueUse = DEFAULT_INIT_VALUE_ENABLE;
+  hcrc.Init.InputDataInversionMode = CRC_INPUTDATA_INVERSION_NONE;
+  hcrc.Init.OutputDataInversionMode = CRC_OUTPUTDATA_INVERSION_DISABLE;
+  hcrc.InputDataFormat = CRC_INPUTDATA_FORMAT_BYTES;
+  if (HAL_CRC_Init(&hcrc) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN CRC_Init 2 */
+
+  /* USER CODE END CRC_Init 2 */
+
 }
 
 /**
