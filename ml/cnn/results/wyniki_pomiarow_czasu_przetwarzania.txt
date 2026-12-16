@@ -1,0 +1,6 @@
+Pomiar: HAL_GetTick() (rozdzielczość 1 ms, dokładność ok. ±1 ms), wartości odczytane w debuggerze (Live Expressions) podczas pracy programu.
+Czas liczenia MFCC z jednej połowy bufora DMA (10 nowych ramek): ok. 33 ms
+Czas jednej inferencji sieci (macierz 49 x 13): ok. 69 ms
+Łącznie: ok. 102 ms
+Budżet czasu: 200 ms (tyle trwa zapełnienie połowy bufora DMA, 3200 próbek przy 16 kHz).
+Wniosek: obieg MFCC + sieć zajmuje około połowy dostępnego czasu.
