@@ -104,12 +104,12 @@ ARM_DSP_ATTRIBUTE void my_mfcc_f32(
   arm_matrix_instance_f32 pDctMat;
 
   /* Normalize */
-  arm_absmax_f32(pSrc,S->fftLen,&maxValue,&index);
+  /*arm_absmax_f32(pSrc,S->fftLen,&maxValue,&index); MOC czyli kwadrat jak juz to maxvalue**2, ale w treningu nie ma normalizacji ramki
 
   if (maxValue != 0.0f)
   {
      arm_scale_f32(pSrc,1.0f/maxValue,pSrc,S->fftLen);
-  }
+  } */
 
   /* Multiply by window */
   arm_mult_f32(pSrc,S->windowCoefs,pSrc,S->fftLen);
@@ -141,11 +141,11 @@ ARM_DSP_ATTRIBUTE void my_mfcc_f32(
   pTmp[1]=0.0f;
 #endif /* ARM_MFCC_USE_CFFT */
 #endif /* ARM_MATH_NEON */
-  arm_cmplx_mag_squared_f32(pTmp,pSrc,S->fftLen);
-  if (maxValue != 0.0f)
+  arm_cmplx_mag_squared_f32(pTmp,pSrc,S->fftLen); //w treningu torchaudio liczy mel czyli spektrogram z mocy widma, wiec tutaj to samo (kwadrat)
+  /*if (maxValue != 0.0f)
   {
      arm_scale_f32(pSrc,maxValue,pSrc,S->fftLen);
-  }
+  }*/ //skalowanie z powrotem juz bez sensu
 
   /* Apply MEL filters */
   for(i=0; i<S->nbMelFilters; i++)
