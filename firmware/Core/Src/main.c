@@ -29,6 +29,7 @@
 #include "arm_math.h"
 #include "mfcc_tables.h"
 #include "network.h"
+#include "automat.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -229,7 +230,7 @@ int main(void)
 	  if (odczytaj_stan_echo() ==1){
 		  odleglosc=oblicz_odleglosc ();
 	  }
-
+	  automat_update(odleglosc, predkosc);
     if (zapelniona_pierwsza_polowa == 1) {
         zapelniona_pierwsza_polowa = 0;
         czas_przed_przetwarzaniem=HAL_GetTick();
