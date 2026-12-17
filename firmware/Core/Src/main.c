@@ -43,7 +43,7 @@
 #define POLOWA_DMA (BUFOR_DMA / 2)                  // 3200 próbek, przy 16 kHz to 200 ms
 #define MFCC_OVERLAP (MFCC_FFT_LEN - MFCC_HOP_LEN)  // 192 próbki zakładki, a nowa ramka zaczyna się co MFCC_HOP_LEN = 320 próbek (krok)
 #define NOWE_RAMKI (POLOWA_DMA / MFCC_HOP_LEN)      // 10 nowych ramek na połowę DMA (bo w 3200 próbkach mieści się ich 3200 / MFCC_HOP_LEN = 10)
-#define PREDKOSC 50 //WYZNACZYC NAJLEPSZA EKSPERYMENTALNIE
+#define PREDKOSC 90 //WYZNACZYC NAJLEPSZA EKSPERYMENTALNIE
 #define JEDEN_PRZEZ_PIERWIASTEK_Z_2 0.70710678f
 /* USER CODE END PD */
 
@@ -230,7 +230,7 @@ int main(void)
 	  if (odczytaj_stan_echo() ==1){
 		  odleglosc=oblicz_odleglosc ();
 	  }
-	  automat_update(odleglosc, predkosc);
+	  automat_update(odleglosc, PREDKOSC);
     if (zapelniona_pierwsza_polowa == 1) {
         zapelniona_pierwsza_polowa = 0;
         czas_przed_przetwarzaniem=HAL_GetTick();
