@@ -1,6 +1,6 @@
 # Obliczenia parametrów łańcucha audio: DFSDM, DMA, USART i timery
 
-Obliczenia, z których wynikają ustawienia w STM32CubeMX dla ścieżki: mikrofon → DFSDM → DMA → USART2 oraz dla timerów TIM1 (PWM silników) i TIM2 (pomiar echa).
+Obliczenia, z których wynikają ustawienia w STM32CubeMX dla ścieżki: mikrofon → DFSDM → DMA → USART2 oraz dla timerów TIM1 (PWM silników), TIM2 (pomiar echa) i TIM4 (PWM serwa).
 
 ## 1. Dane wejściowe
 
@@ -17,6 +17,8 @@ Obliczenia, z których wynikają ustawienia w STM32CubeMX dla ścieżki: mikrofo
 | Format 1 próbki w pamięci | 16 bitów (2 B) | założenia projektu; zgodne z danymi uczącymi (Google Speech Commands: WAV 16 kHz, 16-bit) |
 | Pamięć SRAM | 128 KiB | założenia projektu; DS10198 |
 | Okno odświeżania | 250 ms (4000 próbek) | założenia projektu: okno analizy 1 s przesuwane co 250 ms |
+| Okres sygnału sterującego serwa | 20 ms (50 Hz) | nota serwa SG90 |
+| Szerokość impulsu sterującego serwa | 1–2 ms, przy czym 1,5 ms odpowiada położeniu środkowemu | nota serwa SG90 |
 
 ## 2. Zegar mikrofonu (CKOUT)
 
@@ -231,6 +233,29 @@ Po podstawieniu (dzielenie przez 2 uwzględnia drogę do przeszkody i z powrotem
 $$d[\mathrm{cm}] = \frac{0{,}03432}{2}\cdot t[\mu\mathrm{s}] = 0{,}01716\cdot t[\mu\mathrm{s}]$$
 Rozdzielczość pomiaru: 1 µs odpowiada $0{,}5\cdot 343\cdot 10^{-6}\ \mathrm{m} \approx 0{,}17$ mm.
 
+### 8.3. TIM4: PWM serwa (SERWO, PB6)
+
+Serwo, na którym obraca się czujnik HC-SR04, jest sterowane sygnałem prostokątnym o stałym okresie 20 ms (50 Hz), w którym szerokość impulsu zadaje kąt wychylenia: ok. 1 ms odpowiada jednemu skrajnemu położeniu, 1,5 ms położeniu środkowemu, a ok. 2 ms drugiemu skrajnemu. Czasy te (okres 20 ms oraz szerokości impulsu 1 ms, 1,5 ms i 2 ms) pochodzą z noty serwa SG90. 
+
+Sygnał generuje kanał 1 timera TIM4 (pin PB6, TIM4_CH1).
+TIM4 leży na magistrali APB1 (DS10198) i jest taktowany z zegara systemowego 80 MHz (konfiguracja zegarów w CubeMX; preskalery AHB i APB1 = 1). Podobnie jak w TIM2 przyjęto krok licznika 1 µs, dzięki czemu wartość rejestru CCR jest od razu szerokością impulsu w mikrosekundach:
+
+$$f_{tick} = \frac{80\ \mathrm{MHz}}{\mathrm{PSC}+1} = 1\ \mathrm{MHz} \;\Rightarrow\; \mathrm{PSC}+1 = 80,\ \mathrm{PSC}=79.$$
+
+Okres 20 ms przy kroku 1 µs to 20 000 kroków, a licznik liczy od 0 do ARR, więc
+
+$$\mathrm{ARR}+1 = \frac{20\ \mathrm{ms}}{1\ \mu\mathrm{s}} = 20\,000 \;\Rightarrow\; \mathrm{ARR}=19\,999.$$
+
+Wartość mieści się w zakresie 16-bitowego licznika TIM4 ($\le 65\,535$). Sprawdzenie:
+
+$$f_{PWM} = \frac{80\ \mathrm{MHz}}{(79+1)(19999+1)} = 50\ \mathrm{Hz}.$$
+
+W trybie PWM 1 wyjście jest w stanie wysokim, dopóki licznik jest mniejszy od CCR, czyli przez CCR kroków, stąd szerokość impulsu
+
+$$t_{imp} = \mathrm{CCR}\cdot 1\ \mu\mathrm{s}.$$
+
+Zakres sterowania 1–2 ms z noty serwa odpowiada więc CCR = 1000–2000, a położenie środkowe (1,5 ms) CCR = 1500. Wypełnienie dla położenia środkowego wynosi $1500/20\,000 = 7{,}5\,\%$.
+
 ## 9. Zestawienie ustawień CubeMX wynikających z obliczeń
 
 | Ustawienie | Wartość |
@@ -248,3 +273,6 @@ Rozdzielczość pomiaru: 1 µs odpowiada $0{,}5\cdot 343\cdot 10^{-6}\ \mathrm{m
 | USART2: prędkość, format | 460 800 Bd, 8N1 |
 | TIM1: PSC / ARR | 0 / 4999 |
 | TIM2: PSC / ARR | 79 / 65535 |
+| TIM4: PSC / ARR | 79 / 19999 |
+| TIM4 (kanał 1, serwo): tryb | PWM Generation CH1, PWM mode 1, polaryzacja High |
+| TIM4 (kanał 1, serwo): CCR | 1000–2000 (1500 = położenie środkowe; wartości z noty serwa, do potwierdzenia doświadczalnie) |
