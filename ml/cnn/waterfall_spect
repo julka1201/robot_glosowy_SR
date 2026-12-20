@@ -5,11 +5,9 @@ import os
 import matplotlib.pyplot as plt
 import torchaudio.transforms as T
 from scipy.io import wavfile
-from data_handler import SAMPLE_RATE, HOP_LENGTH, melkwargs_dict, commands_dict
+from data_handler import SAMPLE_RATE, HOP_LENGTH, N_FFT, F_MIN, F_MAX, melkwargs_dict, commands_dict
 
 TOP_DB = 80 # rozpiętość w dB; podłoga = maksimum - TOP_DB
-ODSTEP = 1.0
-SKALA = 0.15
 NAZWY_KLAS = ["forward", "backward", "stop", "left", "right", "inne", "cisza"]
  
 ml_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -65,27 +63,25 @@ def mel_spect_from_samples (tensor):
 
 
 #wykres
-#Oś X to filtr mel, wysokość linii to energia
+#Oś X to częstotliwość (środki pasm mel), oś Y to czas, kolor to moc w dB
+def srodki_pasm_mel_hz(n_mels):
+    # skala mel (HTK): mel = 2595 * log10(1 + f/700); środki filtrów leżą równo co tyle samo meli
+    hz_na_mel = lambda f: 2595 * np.log10(1 + f / 700)
+    mel_na_hz = lambda m: 700 * (10 ** (m / 2595) - 1)
+    punkty = np.linspace(hz_na_mel(F_MIN), hz_na_mel(F_MAX), n_mels + 2)
+    return mel_na_hz(punkty)[1:-1]
+
 def rysuj_waterfall(S_db, tytul, plik):
-    S = S_db - (S_db.max() - TOP_DB)  # przesuwa wszystkie wartości o tę samą liczbę, tak żeby podłoga była na 0 skala 0..80
-    n_mels, n_ramek = S.shape #(40x49)
-    x = np.arange(n_mels)
-    fig, ax = plt.subplots(figsize=(8, 7))
-    fig.patch.set_facecolor("white")
-    ax.set_facecolor("white")
-    for k in range(n_ramek - 1, -1, -1):
-        baza = k * ODSTEP
-        y = S[:, k] * SKALA + baza
-        z = 2 * (n_ramek - k)
-        ax.fill_between(x, baza, y, color="white", zorder=z)# zasłania linie z tyłu
-        ax.plot(x, y, color="black", linewidth=0.8, zorder=z + 1)
-    kroki = list(range(0, n_ramek, 8))
-    ax.set_yticks([k * ODSTEP for k in kroki])
-    ax.set_yticklabels([f"{k * HOP_LENGTH / SAMPLE_RATE * 1000:.0f}" for k in kroki])
-    ax.set_ylim(-0.5, (n_ramek - 1) * ODSTEP + TOP_DB * SKALA + 1)
-    ax.set_xlim(0, n_mels - 1)
-    ax.set_xlabel(f"pasmo mel (0 = niskie tony, {n_mels - 1} = wysokie)")
-    ax.set_ylabel("czas [ms] (od dołu do góry)")
+    n_mels, n_ramek = S_db.shape  # (40, 49)
+    f_hz = srodki_pasm_mel_hz(n_mels)  # oś X: częstotliwości środków pasm mel [Hz]
+    t_s = (np.arange(n_ramek) * HOP_LENGTH + N_FFT / 2) / SAMPLE_RATE  # oś Y: środek każdej ramki [s]
+    maks = S_db.max()
+    fig, ax = plt.subplots(figsize=(8, 5))
+    obraz = ax.pcolormesh(f_hz, t_s, S_db.T, cmap="jet", vmin=maks - TOP_DB, vmax=maks, shading="gouraud")
+    cbar = fig.colorbar(obraz, ax=ax)
+    cbar.set_label("moc [dB]")
+    ax.set_xlabel("częstotliwość [Hz]")
+    ax.set_ylabel("czas [s]")
     ax.set_title(tytul)
     fig.tight_layout()
     fig.savefig(plik, dpi=150)
