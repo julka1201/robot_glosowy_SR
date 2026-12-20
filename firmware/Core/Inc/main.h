@@ -82,6 +82,8 @@ void Error_Handler(void);
 #define IN4_GPIO_Port GPIOD
 #define ECHO_Pin GPIO_PIN_3
 #define ECHO_GPIO_Port GPIOB
+#define SERWO_Pin GPIO_PIN_6
+#define SERWO_GPIO_Port GPIOB
 /* USER CODE BEGIN Private defines */
 
 /* USER CODE END Private defines */
