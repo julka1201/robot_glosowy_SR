@@ -10,10 +10,6 @@ extern TIM_HandleTypeDef htim1;
 typedef enum { FORWARD, BACKWARD} direction_t;
 #define PREDKOSC_MAX 100
 
-// do kalibracji
-#define CZAS_SKRETU_90_LEWO_MS   650U
-#define CZAS_SKRETU_90_PRAWO_MS  650U
-#define WYPELNIENIE_SKRETU       90
 
 void naped_start (void) {
 	HAL_StatusTypeDef status_ENA = HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_3);
@@ -87,33 +83,4 @@ void brake (void){ //zatrzymanie kół
 	HAL_GPIO_WritePin(IN4_GPIO_Port, IN4_Pin, GPIO_PIN_SET);
 }
 
-void turn_left_90(uint8_t wsp_wypelnienia, uint16_t czas_ms)
-{
-    uint32_t start_tick = HAL_GetTick();
-    left(wsp_wypelnienia);
-    while ((HAL_GetTick() - start_tick) < czas_ms)
-    {
-        // Opcjonalnie możesz tu dalej obsługiwać flagi DMA / czujnik, jeśli nie blokuje to pętli
-    }
-    brake(); // lub stop(), jeśli hamowanie daje zbyt gwałtowny odrzut
-}
 
-void turn_right_90(uint8_t wsp_wypelnienia, uint16_t czas_ms)
-{
-    uint32_t start_tick = HAL_GetTick();
-    right(wsp_wypelnienia);
-    while ((HAL_GetTick() - start_tick) < czas_ms)
-    {
-    }
-    brake();
-}
-
-void turn_left(void)
-{
-    turn_left_90(WYPELNIENIE_SKRETU, CZAS_SKRETU_90_LEWO_MS);
-}
-
-void turn_right(void)
-{
-    turn_right_90(WYPELNIENIE_SKRETU, CZAS_SKRETU_90_PRAWO_MS);
-}

@@ -43,8 +43,9 @@
 #define POLOWA_DMA (BUFOR_DMA / 2)                  // 3200 próbek, przy 16 kHz to 200 ms
 #define MFCC_OVERLAP (MFCC_FFT_LEN - MFCC_HOP_LEN)  // 192 próbki zakładki, a nowa ramka zaczyna się co MFCC_HOP_LEN = 320 próbek (krok)
 #define NOWE_RAMKI (POLOWA_DMA / MFCC_HOP_LEN)      // 10 nowych ramek na połowę DMA (bo w 3200 próbkach mieści się ich 3200 / MFCC_HOP_LEN = 10)
-#define PREDKOSC 90 //WYZNACZYC NAJLEPSZA EKSPERYMENTALNIE
+#define PREDKOSC 90 //main ma PREDKOSC dla jazdy do przodu, a automat.c czasy i prędkość cofania i skrętów.
 #define JEDEN_PRZEZ_PIERWIASTEK_Z_2 0.70710678f
+
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -67,8 +68,7 @@ UART_HandleTypeDef huart2;
 DMA_HandleTypeDef hdma_usart2_tx;
 
 /* USER CODE BEGIN PV */
-volatile uint8_t test_cmd = 0;      // 0:stop, 1:przód, 2:tył, 3:lewo, 4:prawo, 5:brake
-volatile uint8_t test_speed = 80;   // 0..100
+zdarzenie_t zdarzenie;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -83,8 +83,6 @@ static void MX_CRC_Init(void);
 static void MX_TIM4_Init(void);
 /* USER CODE BEGIN PFP */
 void my_mfcc_f32(const arm_mfcc_instance_f32 * S, float32_t *pSrc, float32_t *pDst, float32_t *pTmp);
-void turn_left(void);
-void turn_right(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -129,8 +127,8 @@ void przetworz_polowe_bufora(int16_t *nowe_probki)
         my_mfcc_f32(&mfcc_inst, mfcc_frame, mfcc_matrix[MFCC_NUM_FRAMES - NOWE_RAMKI + i], mfcc_tmp);
         /*UWAGA
          * generate_mfcc_tables.py ma w DCT 0,2236 dla wszystkich wierszy, także dla zerowego, czyli cos(0)=1. Torchaudio dawało wierszowi zerowemu
-         * współczynnik zmniejszony do �?�(1/40) = 0,1581, a innym �?�(2/40) = 0,2236.
-         * Aby macierz zgadzała się z treningiem, trzeba domnożyć c0 każdej nowej ramki przez 1/�?�2 = 0,7071 (bo 0,2236 × 0,7071 = 0,1581).
+         * współczynnik zmniejszony do �?�(1/40) = 0,1581, a innym �?�(2/40) = 0,2236.
+         * Aby macierz zgadzała się z treningiem, trzeba domnożyć c0 każdej nowej ramki przez 1/�?�2 = 0,7071 (bo 0,2236 × 0,7071 = 0,1581).
          */
         mfcc_matrix[MFCC_NUM_FRAMES - NOWE_RAMKI + i][0]*=JEDEN_PRZEZ_PIERWIASTEK_Z_2;
     }
@@ -232,18 +230,18 @@ int main(void)
 	  }
 	  if (odczytaj_stan_echo() ==1){
 		  odleglosc=oblicz_odleglosc ();
+      automat_nowy_pomiar(odleglosc);
 	  }
-	  automat_update(odleglosc, PREDKOSC);
     if (zapelniona_pierwsza_polowa == 1) {
         zapelniona_pierwsza_polowa = 0;
-        czas_przed_przetwarzaniem=HAL_GetTick();
+        //czas_przed_przetwarzaniem=HAL_GetTick();
         przetworz_polowe_bufora(&tablica_probek_DMA[0]);
-        czas_po_policzeniu_mfcc_z_polowy_bufora=HAL_GetTick();
-        czas_na_policzenie_mfcc_z_polowy_bufora=czas_po_policzeniu_mfcc_z_polowy_bufora-czas_przed_przetwarzaniem;
+        //czas_po_policzeniu_mfcc_z_polowy_bufora=HAL_GetTick();
+        //czas_na_policzenie_mfcc_z_polowy_bufora=czas_po_policzeniu_mfcc_z_polowy_bufora-czas_przed_przetwarzaniem;
         // Tutaj mfcc_matrix[49][13] jest zaktualizowana i gotowa dla sieci
         z_macierzy_mfcc_na_wynik(&mfcc_matrix[0][0], network_output);
-        czas_po_uruchomieniu_sieci=HAL_GetTick();
-        czas_na_uruchomienie_sieci=czas_po_uruchomieniu_sieci-czas_po_policzeniu_mfcc_z_polowy_bufora;
+        //czas_po_uruchomieniu_sieci=HAL_GetTick();
+        //czas_na_uruchomienie_sieci=czas_po_uruchomieniu_sieci-czas_po_policzeniu_mfcc_z_polowy_bufora;
     }
     if (zapelniona_calosc_bufora == 1) {
         zapelniona_calosc_bufora = 0;
@@ -251,6 +249,8 @@ int main(void)
         // Tutaj mfcc_matrix[49][13] jest zaktualizowana i gotowa dla sieci
         z_macierzy_mfcc_na_wynik(&mfcc_matrix[0][0], network_output);
     }
+    automat_update(PREDKOSC, zdarzenie);
+    zdarzenie=BRAK;
     /* USER CODE END WHILE */
 
   MX_X_CUBE_AI_Process();
