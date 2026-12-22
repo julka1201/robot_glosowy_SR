@@ -34,7 +34,13 @@
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
-
+#define TRYB_TESTOWY
+#ifdef TRYB_TESTOWY
+typedef struct {
+    uint32_t czas_ms; // ile ms po starcie
+    zdarzenie_t komenda; // jaką komendę wysłać
+} krok_t;
+#endif
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
@@ -45,7 +51,6 @@
 #define NOWE_RAMKI (POLOWA_DMA / MFCC_HOP_LEN)      // 10 nowych ramek na połowę DMA (bo w 3200 próbkach mieści się ich 3200 / MFCC_HOP_LEN = 10)
 #define PREDKOSC 90 //main ma PREDKOSC dla jazdy do przodu, a automat.c czasy i prędkość cofania i skrętów.
 #define JEDEN_PRZEZ_PIERWIASTEK_Z_2 0.70710678f
-
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -127,8 +132,8 @@ void przetworz_polowe_bufora(int16_t *nowe_probki)
         my_mfcc_f32(&mfcc_inst, mfcc_frame, mfcc_matrix[MFCC_NUM_FRAMES - NOWE_RAMKI + i], mfcc_tmp);
         /*UWAGA
          * generate_mfcc_tables.py ma w DCT 0,2236 dla wszystkich wierszy, także dla zerowego, czyli cos(0)=1. Torchaudio dawało wierszowi zerowemu
-         * współczynnik zmniejszony do �?�(1/40) = 0,1581, a innym �?�(2/40) = 0,2236.
-         * Aby macierz zgadzała się z treningiem, trzeba domnożyć c0 każdej nowej ramki przez 1/�?�2 = 0,7071 (bo 0,2236 × 0,7071 = 0,1581).
+         * współczynnik zmniejszony do sqrt((1/40)) = 0,1581, a innym sqrt((2/40)) = 0,2236.
+         * Aby macierz zgadzała się z treningiem, trzeba domnożyć c0 każdej nowej ramki przez 1/sqrt(2) = 0,7071 (bo 0,2236 × 0,7071 = 0,1581).
          */
         mfcc_matrix[MFCC_NUM_FRAMES - NOWE_RAMKI + i][0]*=JEDEN_PRZEZ_PIERWIASTEK_Z_2;
     }
@@ -154,6 +159,22 @@ void HAL_DFSDM_FilterRegConvHalfCpltCallback(DFSDM_Filter_HandleTypeDef *hdfsdm_
 void HAL_DFSDM_FilterRegConvCpltCallback(DFSDM_Filter_HandleTypeDef *hdfsdm_filter){
 	zapelniona_calosc_bufora=1;
 }
+
+
+#ifdef TRYB_TESTOWY
+static const krok_t scenariusz[] = {
+    { 2000, FORWARD}, //po chwili od ruszenia przytrzymana dłoń przed czujnikiem w odl <20cm
+    { 7000, FORWARD}, // dłoń nadal przed czujnikiem: nie ma ruszyć
+    { 9000, BACKWARD}, // zabrana dłoń; po ok. 1s sam staje
+    {12000, LEFT},// po 650 ms sam staje
+    {15000, RIGHT},
+    {18000, FORWARD},
+    {21000, STOP},
+};
+#define LICZBA_KROKOW (sizeof(scenariusz) / sizeof(scenariusz[0]))
+static uint32_t krok = 0;
+static uint32_t t0 = 0;
+#endif
 /* USER CODE END 0 */
 
 /**
@@ -212,15 +233,15 @@ int main(void)
 	 Error_Handler();
  }
  uint32_t od_odpalenia_trig_przed_startem = HAL_GetTick(); //1 tik domyslnie 1ms
+
+ #ifdef TRYB_TESTOWY
+  t0 = HAL_GetTick();
+#endif
+
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
- /*turn_left();
- forward(90);
- HAL_Delay(1000);
- stop();
- turn_right();*/
   while (1)
   {
 	  uint32_t teraz_od_odpalenia_trig = HAL_GetTick();
@@ -249,6 +270,13 @@ int main(void)
         // Tutaj mfcc_matrix[49][13] jest zaktualizowana i gotowa dla sieci
         z_macierzy_mfcc_na_wynik(&mfcc_matrix[0][0], network_output);
     }
+
+    #ifdef TRYB_TESTOWY
+    if (krok < LICZBA_KROKOW && (HAL_GetTick() - t0) >= scenariusz[krok].czas_ms){
+        zdarzenie = scenariusz[krok].komenda;
+        krok++;
+    }
+    #endif
     automat_update(PREDKOSC, zdarzenie);
     zdarzenie=BRAK;
     /* USER CODE END WHILE */
